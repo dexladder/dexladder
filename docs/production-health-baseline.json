@@ -12,5 +12,16 @@
     "https://dexladder.com",
     "https://www.dexladder.com"
   ],
-  "source": "Canonical v167 simulator startup release2026-10-15; public v166 dist not deployed"
+  "source": "Cloudflare www production, v167 worker revision 28",
+  "origin_overrides": {
+    "https://dexladder.com": {
+      "worker_revision": 31,
+      "artifact_sha256": "965a84e3f3c8752e4cde9623eee77eaffd6b6679820ed4a63dee58d1d645991a",
+      "worker_sha256": "74d744c33bc26ac5cfbd07ff18683bc973bf64f7a0aede96e87ba8beec74000e",
+      "app_sha256": "374d34b6fe96b52c44735ea3914a891f6bdd44faf759361d3af31a7bb82c3018",
+      "hosted_manifest_sha256": "86b6a469e31135285133e66a4fa39f99d74a85f9bd6818faf08c626fc1a8de1d",
+      "apple_app_id": "BHDK7S4ZNK.com.dexladder.app",
+      "source": "Netlify main 32df067, v167 worker revision 31"
+    }
+  }
 }

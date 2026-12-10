@@ -89,11 +89,19 @@ def validate(origin, path, response, baseline, fetcher=fetch):
         for marker in ['DLPRACTICE', 'DLGASLAB', 'DLFLOW', 'DLSHORTCUTS', 'dlExecutionLessons', 'dlBuildHash']:
             require(marker.encode() in combined, 'Simulator feature missing: ' + marker)
         return {'assets_verified': len(assets), 'asset_bytes': sum(map(len, payloads))}
+    if path == '/.well-known/apple-app-site-association':
+        require('application/json' in content_type, 'Apple association is not JSON')
+        require(response['url'] == origin + path, 'Apple association redirects')
+        details = json.loads(body)['applinks']['details']
+        require(any(baseline['apple_app_id'] in detail.get('appIDs', []) and
+                    any(component.get('/') == '/open/*' for component in detail.get('components', []))
+                    for detail in details), 'DexLadder universal link association is missing')
+        return {'app_id': baseline['apple_app_id']}
     if path == '/sitemap.xml':
         import xml.etree.ElementTree as ET
         root = ET.fromstring(body)
         locations = [e.text for e in root.iter('{http://www.sitemaps.org/schemas/sitemap/0.9}loc')]
-        require(len(locations) >= 100 and 'https://www.dexladder.com/tools/dca-calculator/' in locations, 'Sitemap routes missing')
+        require(len(locations) >= 100 and origin + '/tools/dca-calculator/' in locations, 'Sitemap routes missing')
         return {'locations': len(locations)}
     require('text/html' in content_type, 'Page is not HTML')
     text = body.decode('utf-8')
@@ -150,9 +158,13 @@ def main():
     paths = ['/', '/sw.js', '/tools/dca-calculator/', '/guides/', '/privacy/', '/sitemap.xml', '/production-health-missing-page', '/api/news', '/api/unknown']
     if baseline.get('app_path'):
         paths += [baseline['app_path'], '/hosted-manifest.json']
-    targets = [(origin, path) for origin in baseline['origins'] for path in paths]
+    targets = []
+    for origin in baseline['origins']:
+        release = {**baseline, **baseline.get('origin_overrides', {}).get(origin, {})}
+        origin_paths = paths + (['/.well-known/apple-app-site-association'] if release.get('apple_app_id') else [])
+        targets.extend((origin, path, release) for path in origin_paths)
     with ThreadPoolExecutor(max_workers=4) as executor:
-        results = list(executor.map(lambda target: check(*target, baseline), targets))
+        results = list(executor.map(lambda target: check(*target), targets))
     report = {'baseline': baseline, 'checked_at_utc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'passed': all(r['passed'] for r in results), 'checks': results}
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2) + '\n')

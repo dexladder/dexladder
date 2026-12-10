@@ -98,6 +98,29 @@ class ProductionHealth(unittest.TestCase):
         with self.assertRaises(ValueError):
             health.validate(ORIGIN, '/production-health-missing-page', response(self.home), self.baseline)
 
+    def test_sitemap_requires_the_checked_origin(self):
+        path = '/sitemap.xml'
+        locations = [ORIGIN + '/tools/dca-calculator/'] + [ORIGIN + '/p/' + str(i) for i in range(99)]
+        body = ('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+                ''.join('<url><loc>' + url + '</loc></url>' for url in locations) + '</urlset>').encode()
+        self.assertEqual(health.validate(ORIGIN, path, response(body, path=path), self.baseline)['locations'], 100)
+        foreign = body.replace(ORIGIN.encode(), b'https://www.dexladder.com')
+        with self.assertRaises(ValueError):
+            health.validate(ORIGIN, path, response(foreign, path=path), self.baseline)
+
+    def test_apple_association_requires_exact_app_and_link_scope(self):
+        path = '/.well-known/apple-app-site-association'
+        app = 'TEAMID1234.com.example.app'
+        body = json.dumps({'applinks': {'details': [
+            {'appIDs': [app], 'components': [{'/': '/open/*'}]}
+        ]}}).encode()
+        config = {**self.baseline, 'apple_app_id': app}
+        good = response(body, content_type='application/json', path=path)
+        self.assertEqual(health.validate(ORIGIN, path, good, config)['app_id'], app)
+        for bad in [body.replace(b'/open/*', b'/'), body.replace(app.encode(), b'wrong.app')]:
+            with self.assertRaises(ValueError):
+                health.validate(ORIGIN, path, {**good, 'body': bad}, config)
+
     def test_retry_success_and_exhaustion(self):
         fetcher = Mock(side_effect=[TimeoutError('timeout'), response(self.home, 500), response(self.home)])
         sleeper = Mock()

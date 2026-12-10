@@ -57,7 +57,7 @@
      is what left one column 400px longer than another and put the ragged edge
      back. So: pack once to give every card its real width, re-measure, pack
      again on the true heights, then nudge. */
-  function pack(host, items, n, hs) {
+  function pack(host, items, n, hs, placement) {
     /* natural heights while packing: the even-edge stretch (v158) is switched on only
        once the placement is final, otherwise pass 2 would measure the slack it added */
     delete host.dataset.dlEven;
@@ -75,8 +75,10 @@
     host.style.alignItems = 'start';
     cols.forEach(function (c) { host.appendChild(c); });
     items.forEach(function (el, k) {
-      var h = hs[k] || 1, s = 0;
-      for (var i = 1; i < n; i++) if (heights[i] < heights[s]) s = i;
+      var h = hs[k] || 1, s = placement ? placement[k] : 0;
+      if (!placement) {
+        for (var i = 1; i < n; i++) if (heights[i] < heights[s]) s = i;
+      }
       el.style.width = '100%';
       cols[s].appendChild(el);
       heights[s] += h + GAP;
@@ -110,9 +112,56 @@
   }
   function tooWideForColumn(el, colW) { return minNeed(el) > colW; }
 
-  function distribute(host, items, n) {
+  /* Portfolio mixes tall desks with short cards. Start with the tallest cards,
+     then try improving the measured maximum column height before touching the DOM.
+     Equal loads are interchangeable. The visit limit bounds work on larger boards. */
+  function portfolioPlacement(heights, n) {
+    var cards = heights.map(function (height, index) {
+      return { index: index, size: Math.ceil(height) + GAP };
+    }).sort(function (a, b) { return b.size - a.size || a.index - b.index; });
+    var loads = Array(n).fill(0), placement = [];
+    function shortestFirst() {
+      return loads.map(function (_, column) { return column; })
+        .sort(function (a, b) { return loads[a] - loads[b] || a - b; });
+    }
+    cards.forEach(function (card) {
+      var column = shortestFirst()[0];
+      placement[card.index] = column;
+      loads[column] += card.size;
+    });
+    var best = placement.slice(), bestHeight = Math.max.apply(null, loads);
+    var lowerBound = Math.max(cards[0].size, Math.ceil(cards.reduce(function (total, card) {
+      return total + card.size;
+    }, 0) / n));
+    loads.fill(0);
+    var visits = 0;
+    function search(index) {
+      if (++visits > 4096 || bestHeight === lowerBound) return;
+      if (index === cards.length) {
+        bestHeight = Math.max.apply(null, loads);
+        best = placement.slice();
+        return;
+      }
+      var card = cards[index], previousLoad = -1;
+      for (var column of shortestFirst()) {
+        if (loads[column] === previousLoad) continue;
+        previousLoad = loads[column];
+        if (loads[column] + card.size >= bestHeight) break;
+        placement[card.index] = column;
+        loads[column] += card.size;
+        search(index + 1);
+        loads[column] -= card.size;
+      }
+    }
+    search(0);
+    return best;
+  }
+
+  function distribute(host, items, n, optimizePortfolio) {
     pack(host, items, n, measure(items));      /* pass 1: give every card its real width */
-    var cols = pack(host, items, n, measure(items));  /* pass 2: pack on the true heights */
+    var heights = measure(items);
+    var placement = optimizePortfolio ? portfolioPlacement(heights, n) : null;
+    var cols = pack(host, items, n, heights, placement);  /* pass 2: pack on the true heights */
 
     /* Last nudge. Sequential packing cannot recover from one very tall card — the
        portfolio's quant desk is 1,220px on its own — so this moves whichever card
@@ -125,7 +174,7 @@
        but all measuring happens first, the passes run against a model, and the
        moves are applied in one batch at the end. A card's height does not change
        when it moves between equal-width columns, so the model is exact. */
-    for (var round = 0; round < 3; round++) {
+    for (var round = 0; !optimizePortfolio && round < 3; round++) {
     var model = cols.map(function (c) { return [].slice.call(c.children); });
     var hs = cols.map(function (c) { return c.getBoundingClientRect().height; });
     var CH = new Map();
@@ -227,7 +276,7 @@
       el.style.width = ''; el.style.gridColumn = '1 / -1';
       sec.insertBefore(el, host);
     });
-    distribute(host, packable, n);
+    distribute(host, packable, n, true);
   }
 
   /* --- the markets band run -------------------------------------------------
