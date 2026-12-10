@@ -4,6 +4,8 @@ const assert=require('node:assert/strict'),fs=require('fs'),path=require('path')
 const {chromium}=require('playwright');
 (async()=>{
  const RUM='\n<script async id="netlify-rum-container" src="/.netlify/scripts/rum" data-netlify-rum-site-id="7f8be369-fe1c-4277-9cad-ff33c1b9f840" data-netlify-deploy-branch="" data-netlify-deploy-context="production" data-netlify-cwv-token="abc.def-ghi"></script>\n';
+ const AGENT_RUNNER='<script async src="/.netlify/scripts/ar" data-netlify-deploy-id="0123456789abcdef" data-netlify-site-id="7f8be369-fe1c-4277-9cad-ff33c1b9f840" data-agent-runner-id="0123456789abcdef"></script>\n';
+ const netlifyHTML=html=>html.replace(/\n$/, '')+RUM+AGENT_RUNNER;
  const file=path.resolve(process.argv[2]);const root=path.dirname(file);const manifest=JSON.parse(fs.readFileSync(path.join(root,'hosted-manifest.json')));
  const hasDeferred=fs.readFileSync(path.join(root,'app/index.html'),'utf8').includes('<script type="application/x-dl-deferred"');
  const hash=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
@@ -11,9 +13,9 @@ const {chromium}=require('playwright');
  assert.ok(!fs.readFileSync(file,'utf8').includes('nvVeilAuto'));
  assert.equal(hash(fs.readFileSync(path.join(root,manifest.offline_path))),manifest.offline_sha256,'Single-file download must preserve the verified source artifact');
  for(const url of manifest.assets) assert.equal(hash(fs.readFileSync(path.join(root,url))),path.basename(url).split('.')[0]);
- const server=http.createServer((req,res)=>{let p=new URL(req.url,'http://local').pathname;if(p==='/.netlify/scripts/rum'){res.writeHead(200,{'content-type':'text/javascript'});return res.end('');}let f=path.join(root,p==='/'?'index.html':p);if(fs.existsSync(f)&&fs.statSync(f).isDirectory())f=path.join(f,'index.html');if(!fs.existsSync(f)||!fs.statSync(f).isFile()){res.writeHead(404);return res.end('Not found');}let ext=path.extname(f);res.writeHead(200,{'content-type':({'.js':'text/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml','.webmanifest':'application/manifest+json'})[ext]||'application/octet-stream','cache-control':p.startsWith('/assets/')?'public,max-age=31536000,immutable':'no-cache'});if(f===path.join(root,'app/index.html'))return res.end(fs.readFileSync(f,'utf8').replace('</body>',RUM+'</body>'));fs.createReadStream(f).pipe(res);});
+ const server=http.createServer((req,res)=>{let p=new URL(req.url,'http://local').pathname;if(p==='/.netlify/scripts/rum'||p==='/.netlify/scripts/ar'){res.writeHead(200,{'content-type':'text/javascript'});return res.end('');}let f=path.join(root,p==='/'?'index.html':p);if(fs.existsSync(f)&&fs.statSync(f).isDirectory())f=path.join(f,'index.html');if(!fs.existsSync(f)||!fs.statSync(f).isFile()){res.writeHead(404);return res.end('Not found');}let ext=path.extname(f);res.writeHead(200,{'content-type':({'.js':'text/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml','.webmanifest':'application/manifest+json'})[ext]||'application/octet-stream','cache-control':p.startsWith('/assets/')?'public,max-age=31536000,immutable':'no-cache'});if(f===path.join(root,'app/index.html'))return res.end(netlifyHTML(fs.readFileSync(f,'utf8')));fs.createReadStream(f).pipe(res);});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const origin='http://dexladder.localhost:'+server.address().port;
- const browser=await chromium.launch({args:['--no-proxy-server','--host-resolver-rules=MAP dexladder.localhost 127.0.0.1']});
+ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--no-proxy-server','--host-resolver-rules=MAP dexladder.localhost 127.0.0.1']});
  try{
  const context=await browser.newContext({viewport:{width:393,height:852}});await context.route(/^https?:\/\/(?!dexladder\.localhost)/,r=>r.abort());const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
  // Hold the first extension in the network. Core trading must work before
@@ -29,8 +31,11 @@ const {chromium}=require('playwright');
  assert.equal(await early.locator('#cbCmd').count(),1,'Connection status must be available in the usable core');
  const cashBefore=await early.evaluate(()=>S.bal.USDT);
  await early.locator('#amt').fill('0.001');
+ await early.evaluate(()=>renderAll());
+ assert.equal(await early.locator('#amt').inputValue(),'0.001','Feed repaint must preserve an in-progress order');
  await early.locator('#placeBtn').click();
- assert.ok(await early.evaluate(before=>S.bal.USDT<before&&S.txns.length===1,cashBefore),'A real simulated order must fill before extensions are available');
+ await early.waitForFunction(before=>S.bal.USDT<before&&S.txns.length===1,cashBefore,{timeout:8000});
+ assert.equal(await early.evaluate(()=>window.DLHOSTED.ready),false,'A real simulated order must fill before extensions are available');
  held=false;for(const route of pending)await route.continue();
  await early.waitForFunction(()=>window.DLHOSTED.ready,null,{timeout:30000});
  assert.ok(await early.evaluate(()=>S.txns.length===1),'Completing startup must preserve the early paper trade');
@@ -64,7 +69,7 @@ const {chromium}=require('playwright');
  await page.waitForFunction(hasDeferred=>typeof window.nav==='function'&&window.DLHOSTED?.ready&&(!hasDeferred||window.DLIDLE?.ready),hasDeferred,{timeout:30000});
  assert.ok(await page.evaluate(keys=>keys.every(k=>typeof window[k]?.open==='function'),desks));
  const witness=await page.evaluate(()=>new Promise((resolve,reject)=>{const channel=new MessageChannel();const timer=setTimeout(()=>reject(new Error('Navigation witness timed out')),6000);channel.port1.onmessage=event=>{clearTimeout(timer);channel.port1.close();resolve(event.data);};navigator.serviceWorker.controller.postMessage({dl:'running-build-hash'},[channel.port2]);}));
- assert.equal(witness.sha256,hash(Buffer.from(fs.readFileSync(path.join(root,'app/index.html'),'utf8').replace('</body>',RUM+'</body>'))),'Trust must describe the actual app response including hosting RUM');
+ assert.equal(witness.sha256,hash(Buffer.from(netlifyHTML(fs.readFileSync(path.join(root,'app/index.html'),'utf8')))),'Trust must describe the actual app response including hosting RUM');
  const cachesInUse=await page.evaluate(()=>caches.keys());assert.ok(cachesInUse.some(key=>key.endsWith(manifest.app_sha256.slice(0,12)+'-shell')),'App-only changes must version the cache group');
  await page.goto(origin+'/#/learn',{waitUntil:'load'});
  await page.waitForFunction(hasDeferred=>typeof window.nav==='function'&&window.DLHOSTED?.ready&&(!hasDeferred||window.DLIDLE?.ready),hasDeferred,{timeout:30000});

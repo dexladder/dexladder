@@ -28,6 +28,98 @@ class Elements(HTMLParser):
             self.nodes.append((kind,attrs,start,self.text.index('>',self.pos())+1,self.text[body:self.pos()]))
             self.current=None
 
+def optimize_terminal_core(body):
+    """Render chart, book and position once; retain drafts on same-pair feed refresh."""
+    fixes = [
+        ('function renderCoin(){const c=bySym[S.coin];if(!c)return;',
+         'function renderCoin(preserveAmount=false){const c=bySym[S.coin];if(!c)return;'
+         'const previousPair=document.getElementById("cv-pairlabel").textContent;'),
+        ('S.view==="coin"?renderCoin():S.view==="portfolio"', 'S.view==="coin"?renderCoin(true):S.view==="portfolio"'),
+        ('function setSide(side){', 'function setSide(side,resetAmount=true){'),
+        ('side==="buy"?"":"none"),document.getElementById("amt").value="",recalc()}',
+         'side==="buy"?"":"none"),resetAmount&&(document.getElementById("amt").value=""),recalc()}'),
+        ('syncIndUI(),setSide(S.side),setOrdType(', 'syncIndUI(),setSide(S.side,!preserveAmount||'
+         'previousPair!==`${S.coin} / ${S.quote}`),setOrdType('),
+        ('function updateCoinLive(){', 'function updateCoinLive(drawChart=true){'),
+        ('S.quote,drawCoinChart(),renderBook(),', 'S.quote,drawChart&&drawCoinChart(),renderBook(),'),
+        ('function setBookMode(m){', 'function setBookMode(m,draw=true){'),
+        ('m==="depth"?"block":"none",renderBook()}',
+         'm==="depth"?"block":"none",draw&&renderBook()}'),
+        ('renderCoinExtra(),drawCoinChart(),renderKPIs();try{setBookMode(S.bookMode||"rows")}catch{renderBook()}updateCoinLive(),recalc(),renderPosition(),renderOrders();',
+         'renderCoinExtra(),renderKPIs();try{setBookMode(S.bookMode||"rows",false)}catch{}updateCoinLive(false),recalc(),renderOrders();')
+    ]
+    for before, after in fixes:
+        assert body.count(before) == 1, 'Terminal core changed; review startup optimization: ' + before
+        body = body.replace(before, after, 1)
+    return body
+
+
+def prioritize_core_scripts(html, scripts):
+    # These two scripts hold the hosted app's synchronous paper engine and UI.
+    # A head preload starts their fetch during HTML parsing; execution remains deferred.
+    assert len(scripts) == 2, 'Expected typed engine and terminal core scripts'
+    preload = '\n'.join(
+        f'<link rel="preload" as="script" href="{url}" integrity="{integrity}" fetchpriority="high">'
+        for url, integrity in scripts
+    )
+    return html.replace('</head>', preload + '\n</head>', 1)
+
+
+def seed_bitcoin_terminal(html):
+    """Paint the default BTC identity while scripts initialize the live ticket."""
+    icon = '<span class="coin-ic big-ic" id="cv-ic"></span>'
+    title = '<div><h1 style="display:inline">—</h1></div>'
+    anchor = icon + '\n    ' + title
+    assert html.count(anchor) == 1, 'Terminal heading markup changed'
+    layers = ''.join(f'<span class="c3l" style="transform:translateZ({layer}px)"></span>' for layer in range(-3, 4))
+    bitcoin = (
+        '<span class="c3wrap" id="cv-ic" data-c3="BTC" style="--c3s:56px;--c3col:#F7931A" '
+        'title="Bitcoin — precision minted" aria-hidden="true"><span class="c3orbit">'
+        '<span class="c3tilt"><span class="c3coin">' + layers +
+        '<span class="c3face c3front"><b>₿</b></span><span class="c3face c3back"><b>₿</b></span>'
+        '</span></span></span></span>'
+    )
+    seed = r"""<script>
+(function () {
+  if (!/^#\/?(?:terminal|coin\/BTC)$/.test(location.hash)) return;
+  var icon = document.getElementById('cv-ic');
+  var heading = icon.nextElementSibling.firstElementChild;
+  var template = document.getElementById('dl-bitcoin-terminal');
+  icon.replaceWith(template.content.firstElementChild.cloneNode(true));
+  heading.replaceChildren('Bitcoin ', template.content.lastElementChild.cloneNode(true));
+})();
+</script>"""
+    return html.replace(anchor, anchor + '\n    <template id="dl-bitcoin-terminal">' +
+                        bitcoin + '<span class="sym">BTC</span></template>\n    ' + seed, 1)
+
+
+NETLIFY_HTML_NORMALIZER = r"""
+// Netlify adds these two scripts to delivered HTML outside the source artifact.
+// All other content still participates in the shell integrity check.
+function normalizeNetlifyAppShell(html) {
+  const runner = /\n<script async src="\/\.netlify\/scripts\/ar" data-netlify-deploy-id="[a-f0-9]+" data-netlify-site-id="[a-f0-9-]+" data-agent-runner-id="[a-f0-9]+"><\/script>\n$/;
+  const rum = /\n<script async id="netlify-rum-container" src="\/\.netlify\/scripts\/rum" data-netlify-rum-site-id="[a-f0-9-]+" data-netlify-deploy-branch="[^"]*" data-netlify-deploy-context="[^"]*" data-netlify-cwv-token="[A-Za-z0-9_.-]+"><\/script>\n/g;
+  const withoutRunner = html.replace(runner, '\n');
+  return withoutRunner.replace(rum, (match, offset) => offset + match.length === withoutRunner.length ? '\n' : '');
+}
+"""
+
+
+APP_CACHE_VERIFICATION = """      async function matchesAppShell(response) {
+        if (!response) return false;
+        const normalized = normalizeNetlifyAppShell(await response.clone().text());
+        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(normalized));
+        const sha = Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2,'0')).join('');
+        return sha === APP_PAYLOAD_SHA;
+      }
+      let app = await cache.match('./app/index.html');
+      if (!(await matchesAppShell(app))) {
+        app = await netFetch('./app/index.html', STATIC_HARD_MS, { cache: 'reload' });
+        if (!(await matchesAppShell(app))) throw new Error('App shell integrity mismatch');
+      }
+"""
+
+
 def build(source, target):
     assert source.resolve()!=target.resolve() and source.resolve() not in target.resolve().parents and target.resolve() not in source.resolve().parents, 'Source and output must be disjoint directories'
     shutil.copytree(source,target,dirs_exist_ok=True)
@@ -36,11 +128,14 @@ def build(source, target):
     assetdir=target/'assets'; assetdir.mkdir(exist_ok=True)
     core_end=next(end for tag,attrs,start,end,body in nodes if tag=='script' and body.lstrip().startswith('"use strict";const CG='))
     staged_count=0
+    priority_scripts=[]
     minifier=subprocess.Popen(['node',str(Path(__file__).parent/'minify-hosted.cjs')],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
-    def asset(body,ext):
+    def asset(body,ext,terminal_core=False):
         minifier.stdin.write(json.dumps({'body':body,'loader':ext})+'\n');minifier.stdin.flush()
         result=json.loads(minifier.stdout.readline());assert 'code' in result,result
         body=result['code']
+        if terminal_core:
+            body=optimize_terminal_core(body)
         name=hashlib.sha256(body.encode()).hexdigest()+'.'+ext
         (assetdir/name).write_text(body)
         url='/assets/'+name
@@ -97,7 +192,9 @@ def build(source, target):
             assert old_ready in body
             body=body.replace(old_ready,"if(window.DLBOOT&&!window.DLBOOT.ready)window.addEventListener('dl:boot-ready',schedule,{once:true});\n  else if (document.readyState === 'complete') schedule();\n  else window.addEventListener('load', schedule, { once: true });")
         body=body.replace('navigator.serviceWorker.register("sw.js")','navigator.serviceWorker.register("/sw.js")')
-        url=asset(body,'js')
+        url=asset(body,'js',terminal_core=end == core_end)
+        if end == core_end or body.lstrip().startswith('// owns: generated typed application,'):
+            priority_scripts.append((url, integrity(url)))
         if typ=='application/x-dl-deferred':
             layer=attrs['data-dl-layer']
             replacement=f'<script type="application/x-dl-deferred" data-dl-layer="{layer}" data-dl-src="{url}" data-dl-integrity="{integrity(url)}"></script>'
@@ -135,6 +232,8 @@ window.addEventListener('dl:boot-ready',function(){
 },{once:true});
 </script>"""
     html=html.replace('</body>',readiness+'\n</body>',1)
+    html=prioritize_core_scripts(html, priority_scripts)
+    html=seed_bitcoin_terminal(html)
     appdir=target/'app'; appdir.mkdir(exist_ok=True)
     (appdir/'index.html').write_text(html)
     downloads=target/'downloads';downloads.mkdir(exist_ok=True)
@@ -175,7 +274,7 @@ window.addEventListener('dl:boot-ready',function(){
   if (req.mode === 'navigate' && url.origin === self.location.origin &&
       !['/', '/index.html', '/app/', '/app/index.html'].includes(url.pathname)) return;
   if (req.mode === 'navigate') { const key = url.pathname.startsWith('/app/') ? './app/index.html' : './index.html'; e.respondWith(navigateFirst(e, req, key).then(response => { rememberNavigation(e, response); return response; })); return; }""")
-    worker+="""
+    worker+=NETLIFY_HTML_NORMALIZER + """
 // Warm the simulator only after the visitor opens it. The homepage never runs
 // desk code or downloads its chunks. Both navigation keys remain independent.
 self.addEventListener('message', event => {
@@ -185,13 +284,7 @@ self.addEventListener('message', event => {
   event.waitUntil((async()=>{
     try {
       const cache=await caches.open(SHELL_CACHE);
-      let app=await cache.match('./app/index.html');
-      if(!app)app=await netFetch('./app/index.html',STATIC_HARD_MS);
-      const appText=await app.clone().text();
-      const normalized=appText.replace(/\\n<script async id="netlify-rum-container" src="\\/\\.netlify\\/scripts\\/rum" data-netlify-rum-site-id="7f8be369-fe1c-4277-9cad-ff33c1b9f840" data-netlify-deploy-branch="[^"]*" data-netlify-deploy-context="[^"]*" data-netlify-cwv-token="[A-Za-z0-9_.-]+"><\\/script>\\n/g,'');
-      const appSha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(normalized)))).map(b=>b.toString(16).padStart(2,'0')).join('');
-      if(appSha!==APP_PAYLOAD_SHA)throw new Error('App shell integrity mismatch');
-      if (!(await store(cache,'./app/index.html',app,'shell'))) throw new Error('App shell unavailable');
+""" + APP_CACHE_VERIFICATION + """      if (!(await store(cache,'./app/index.html',app,'shell'))) throw new Error('App shell unavailable');
       for (const url of HOSTED_ASSETS) {
         let response=await cache.match(url);
         if (!response) response=await netFetch(url,STATIC_HARD_MS);
