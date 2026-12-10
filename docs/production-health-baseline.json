@@ -15,13 +15,13 @@
   "source": "Cloudflare www production, v167 worker revision 28",
   "origin_overrides": {
     "https://dexladder.com": {
-      "worker_revision": 31,
-      "artifact_sha256": "965a84e3f3c8752e4cde9623eee77eaffd6b6679820ed4a63dee58d1d645991a",
-      "worker_sha256": "74d744c33bc26ac5cfbd07ff18683bc973bf64f7a0aede96e87ba8beec74000e",
-      "app_sha256": "374d34b6fe96b52c44735ea3914a891f6bdd44faf759361d3af31a7bb82c3018",
-      "hosted_manifest_sha256": "86b6a469e31135285133e66a4fa39f99d74a85f9bd6818faf08c626fc1a8de1d",
+      "worker_revision": 33,
+      "artifact_sha256": "8bbbc5ad7e16f4d26b0bc6dd82386a5dd3383e41e301b84149f94801139a7082",
+      "worker_sha256": "11fec1df4348a36277e7315b50fbc29cebeb54c20d7493a69b9855df870f27d3",
+      "app_sha256": "170b0888b5fa73db8903adc984fe4f5c84c3ae94fbff26be91993e7042402618",
+      "hosted_manifest_sha256": "e281e8658de9df55ef4e8dc4b9c9ac8c56dcd2ea349bf3d738524f24fa55d187",
       "apple_app_id": "BHDK7S4ZNK.com.dexladder.app",
-      "source": "Netlify main 32df067, v167 worker revision 31"
+      "source": "Netlify main 49eeb96, v167 worker revision 33"
     }
   }
 }
