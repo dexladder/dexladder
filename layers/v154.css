@@ -288,6 +288,8 @@ html.dl-theming .tape,html.dl-theming section.sv82,html.dl-theming .cbw-card{
 #page-portfolio tbody tr{transition:background .16s ease}
 #page-portfolio tbody tr:hover{background:var(--surface-2)}
 #page-portfolio .card+.card{margin-top:14px}
+/* The Portfolio packer measures card heights plus the column gap. */
+#page-portfolio .dlc-col>*{margin-block:0!important}
 
 /* motion — every rule below is switched off under prefers-reduced-motion */
 @media (prefers-reduced-motion:no-preference){
