@@ -1,18 +1,18 @@
 {
   "build": "v167",
-  "worker_revision": 28,
-  "artifact_sha256": "081c83a82c3f2dfe0d03afc7354f8fefdcc985db98903aec11e0cd1a0f0906b2",
-  "worker_sha256": "51b050292570c7ec3a2143ff5530904f949bb09a300be789b5b72ab43adc16de",
+  "worker_revision": 29,
+  "artifact_sha256": "0313076c7aad145ff6d1559585b0df30cced29983d68359d0205552c93099215",
+  "worker_sha256": "09b8d2fd8a17b427d07d1a40447def6c7adb86221f84f5b9eb6368c233ad6b69",
   "app_path": "/app/",
-  "app_sha256": "eb63f632b3b5488e2550c9c99fac1a86584d5323965cae8f42371944d05ead40",
-  "hosted_manifest_sha256": "1c652f9841ca5e47e3db49edecffaa59cc11ef4804a5ff8a4bdb6ca6115aaeff",
+  "app_sha256": "cc88ee6f5cf8fc7009c35460a776d17680cb5daf5eac7d8d4554492e620b7013",
+  "hosted_manifest_sha256": "3f016d3d41ba8f28a4a036862dd29cde35d3a71283b56d9ef318d604e1a9a7ab",
   "asset_count": 129,
   "homepage_title": "Crypto Paper Trading &amp; Free Risk Calculators | DexLadder",
   "origins": [
     "https://dexladder.com",
     "https://www.dexladder.com"
   ],
-  "source": "Cloudflare www production, v167 worker revision 28",
+  "source": "Cloudflare Pages www deployment 5bbf6093, v167 worker revision 29",
   "origin_overrides": {
     "https://dexladder.com": {
       "worker_revision": 34,
