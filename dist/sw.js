@@ -52,8 +52,8 @@
 
 /* --- version ------------------------------------------------------------------------- */
 const SW_BUILD    = 'v166';    // asserted by build154.py to equal <meta name="cb:build">
-const SW_REV = 15;        // bump for worker-only changes (strategy, TTL, bounds)
-const PAYLOAD_SHA = '6d79ac7a1f4ded49c9137edbd03f191d7bb7dfd6676957a9615e6f316e817465';
+const SW_REV = 16;        // bump for worker-only changes (strategy, TTL, bounds)
+const PAYLOAD_SHA = '023724450769af28badd79dc4878e58fb9f1cbfbb01a879a50235c41cd2d65a4';
 const V           = 'dl-' + SW_BUILD + '-r' + SW_REV + '-' + PAYLOAD_SHA.slice(0, 12);
 // Static content served beside the app: the SEO layer, the legal pages and the support page.
 // Never cached as the shell, never answered from it.
