@@ -1,27 +1,27 @@
 {
   "build": "v167",
   "worker_revision": 29,
-  "artifact_sha256": "0313076c7aad145ff6d1559585b0df30cced29983d68359d0205552c93099215",
-  "worker_sha256": "09b8d2fd8a17b427d07d1a40447def6c7adb86221f84f5b9eb6368c233ad6b69",
+  "artifact_sha256": "0b1fb303ae161cde72a31405d31199cf71ac1340d94e54b9c949cbc7011ad760",
+  "worker_sha256": "1b44e1e714ec50db46ac2b9e3b118ac271ca511e89f1c4d1ba9003366f074613",
   "app_path": "/app/",
   "app_sha256": "cc88ee6f5cf8fc7009c35460a776d17680cb5daf5eac7d8d4554492e620b7013",
-  "hosted_manifest_sha256": "3f016d3d41ba8f28a4a036862dd29cde35d3a71283b56d9ef318d604e1a9a7ab",
+  "hosted_manifest_sha256": "10f67c218b3d80c5aeb41c1e1f730eba818393eafe8b5078a6f590fb7891f49a",
   "asset_count": 129,
   "homepage_title": "Crypto Paper Trading &amp; Free Risk Calculators | DexLadder",
   "origins": [
     "https://dexladder.com",
     "https://www.dexladder.com"
   ],
-  "source": "Cloudflare Pages www deployment 5bbf6093, v167 worker revision 29",
+  "source": "Cloudflare Pages www deployment 51b0c262, v167 worker revision 29",
   "origin_overrides": {
     "https://dexladder.com": {
       "worker_revision": 34,
-      "artifact_sha256": "b5163e3674c600574c35be76fdef2ada3c8813ccada547f65c0810578d1649ee",
-      "worker_sha256": "abf857a467912acf18f4b39801861404c972902be23f0b41ec218d3e0b199a33",
+      "artifact_sha256": "1b98a70ca01c8839cfe2409e32f544ebf405b88681640b31ef56e898d2ce5375",
+      "worker_sha256": "9d2f17a30d1147498b723eb0340b0acb5cd953cb061bf83d1ce95f2e2cc5f9ba",
       "app_sha256": "2b8558aeebdc51de424cccc427533e6ccfe8da611f1f6ac45b5517d10b8ffa81",
-      "hosted_manifest_sha256": "b33344bc8a9685e969f79a73889670888e6bc437000e9574e5a8f9b4e34dbac2",
+      "hosted_manifest_sha256": "5f2847705c031bc39b54f489fcc08c4d79dc245d50a92c2796dddc2755e95a14",
       "apple_app_id": "BHDK7S4ZNK.com.dexladder.app",
-      "source": "Netlify main 2e6f471, v167 worker revision 34"
+      "source": "Netlify main 47ff3f7, v167 worker revision 34"
     }
   }
 }
